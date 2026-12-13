@@ -4,3 +4,6 @@ node_modules/
 src/generated/
 source-exports/
 .DS_Store
+.node/
+.env*
+voice-samples/

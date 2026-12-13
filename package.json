@@ -8,7 +8,8 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "check": "node scripts/local-check.mjs"
+    "check": "node scripts/local-check.mjs",
+    "check:voices": "node scripts/voice-check.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
