@@ -4,6 +4,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { advisors, advisorById, prompt, type Advisor } from "./material";
 import { closestRows } from "./match";
+import { addVoices, type VoiceSetup } from "./voice";
 
 const inputSchema = {
   question: z.string().describe("The person's question or situation, in their own words."),
@@ -62,7 +63,10 @@ function material(a: Advisor): string {
   return [main, ...extras].join("\n\n");
 }
 
-export function advisorBriefing(a: Advisor, input: Input): string {
+/** Added last, and only on the private address, where the advisors can be heard. */
+const speaking = (voices?: VoiceSetup) => (voices ? section("SAYING IT ALOUD", prompt("speaking")) : null);
+
+export function advisorBriefing(a: Advisor, input: Input, voices?: VoiceSetup): string {
   const closing = prompt("dialogue") + (a.dialogueNote ? `\n\n${a.dialogueNote}` : "");
   return [
     section("SHARED RULES", prompt("shared-rules")),
@@ -70,12 +74,13 @@ export function advisorBriefing(a: Advisor, input: Input): string {
     material(a),
     questionRows(a, input),
     section("WHAT TO DO NOW", closing),
+    speaking(voices),
   ]
     .filter(Boolean)
     .join("\n\n");
 }
 
-export function councilBriefing(input: Input): string {
+export function councilBriefing(input: Input, voices?: VoiceSetup): string {
   const socrates = advisorById("socrates");
   const others = advisors
     .filter((a) => a.id !== "socrates")
@@ -91,12 +96,14 @@ export function councilBriefing(input: Input): string {
       "THE OTHER ADVISORS",
       `Socrates can suggest any of these. Call an advisor's tool with the brief as \`context\` to get their material.\n\n${others}`
     ),
+    speaking(voices),
   ]
     .filter(Boolean)
     .join("\n\n");
 }
 
-export function createServer(): McpServer {
+/** With `voices`, the advisors can also be heard. Without it, the council is text only. */
+export function createServer(voices?: VoiceSetup): McpServer {
   const server = new McpServer(
     {
       name: "AI Advisory Council",
@@ -108,14 +115,14 @@ export function createServer(): McpServer {
         { src: "https://advisorycouncil.ahmads.build/icon-256.png", mimeType: "image/png", sizes: ["256x256"] },
       ],
     },
-    { instructions: prompt("server-instructions") }
+    { instructions: prompt("server-instructions") + (voices ? `\n\n${prompt("speaking")}` : "") }
   );
 
   for (const a of advisors) {
     server.registerTool(
       a.tool,
       { title: `Ask ${a.name}`, description: a.description, inputSchema, annotations: { readOnlyHint: true } },
-      async (input: Input) => (input.question?.trim() ? text(advisorBriefing(a, input)) : text(EMPTY, true))
+      async (input: Input) => (input.question?.trim() ? text(advisorBriefing(a, input, voices)) : text(EMPTY, true))
     );
   }
 
@@ -128,8 +135,9 @@ export function createServer(): McpServer {
       inputSchema,
       annotations: { readOnlyHint: true },
     },
-    async (input: Input) => (input.question?.trim() ? text(councilBriefing(input)) : text(EMPTY, true))
+    async (input: Input) => (input.question?.trim() ? text(councilBriefing(input, voices)) : text(EMPTY, true))
   );
 
+  if (voices) addVoices(server, voices);
   return server;
 }

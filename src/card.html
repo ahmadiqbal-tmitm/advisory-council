@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hear the advisors</title>
+<style>
+  :root { color-scheme: light dark; --ink: light-dark(#1c1b19, #f2f0ea); --paper: light-dark(#fff, #1c1b19); --line: light-dark(#dedad2, #3b3935); --soft: light-dark(#6a665e, #a8a49b); }
+  body { margin: 0; padding: 8px 16px; font: 16px/1.4 system-ui, sans-serif; color: var(--ink); background: transparent; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; }
+  li + li { border-top: 1px solid var(--line); }
+  button { font: inherit; font-weight: 600; cursor: pointer; min-width: 92px; min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--ink); background: transparent; color: var(--ink); }
+  button[aria-pressed="true"], #all { background: var(--ink); color: var(--paper); }
+  button:focus-visible { outline: 3px solid #4c8dff; outline-offset: 2px; }
+  #foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 4px 0; font-size: 13px; color: var(--soft); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <ul id="list"></ul>
+  <div id="foot"><span id="note" role="status">Getting ready…</span><button id="all" type="button" hidden>Play all</button></div>
+<script>
+  const CALM = "AI voices";
+  const waiting = new Map();
+  const $ = (id) => document.getElementById(id);
+  let nextId = 1, turns = [], buttons = [], current = -1, playing = false, queue = false, run = 0;
+  const player = new Audio();
+  player.preload = "none";
+
+  // --- Talking to the app around the card (MCP Apps messages) ---
+  const post = (m) => parent.postMessage({ jsonrpc: "2.0", ...m }, "*");
+  const ask = (method, params, wait = 35000) => new Promise((resolve, reject) => {
+    const id = nextId++;
+    waiting.set(id, { resolve, reject });
+    post({ id, method, params });
+    setTimeout(() => { if (waiting.delete(id)) reject(new Error("no answer")); }, wait);
+  });
+  const size = () => post({ method: "ui/notifications/size-changed", params: { height: Math.ceil(document.documentElement.getBoundingClientRect().height) } });
+  addEventListener("message", (e) => {
+    if (e.source !== parent) return;
+    const m = e.data;
+    if (!m || m.jsonrpc !== "2.0") return;
+    if (m.id !== undefined && !m.method) {
+      const w = waiting.get(m.id);
+      if (!w) return;
+      waiting.delete(m.id);
+      m.error ? w.reject(new Error(m.error.message)) : w.resolve(m.result);
+    } else if (m.method === "ui/notifications/tool-result") {
+      show(m.params?.structuredContent?.turns ?? []);
+    } else if (m.id !== undefined) {
+      if (m.method === "ui/resource-teardown") stop();
+      post({ id: m.id, result: {} });
+    }
+  });
+
+  // --- The list ---
+  function show(list) {
+    stop();
+    turns = list;
+    buttons = turns.map((t, i) => {
+      const li = document.createElement("li"), name = document.createElement("span"), b = document.createElement("button");
+      name.textContent = t.name;
+      b.type = "button";
+      b.onclick = () => press(i);
+      li.append(name, b);
+      return [li, b];
+    });
+    $("list").replaceChildren(...buttons.map(([li]) => li));
+    buttons = buttons.map(([, b]) => b);
+    $("all").hidden = turns.length < 2;
+    $("note").textContent = turns.length ? CALM : "There's nothing to play.";
+    draw();
+    size();
+  }
+  function draw(loading = false) {
+    buttons.forEach((b, i) => {
+      const on = i === current;
+      b.textContent = on && loading ? "Loading…" : on && playing ? "Pause" : on ? "Resume" : "Play";
+      b.setAttribute("aria-pressed", String(on));
+      b.setAttribute("aria-label", `${b.textContent} ${turns[i].name}`);
+    });
+  }
+  function stop() {
+    run++;
+    player.pause();
+    current = -1;
+    playing = queue = false;
+    draw();
+  }
+
+  // --- Playing ---
+  function press(i) {
+    if (i === current && playing) { player.pause(); playing = false; draw(); }
+    else if (i === current && player.currentTime > 0) { player.play(); playing = true; draw(); }
+    else if (i !== current) { queue = false; play(i); }
+  }
+  $("all").onclick = () => { stop(); queue = true; play(0); };
+
+  function tryPlay(src) {
+    return new Promise((resolve, reject) => {
+      const moved = () => { if (player.currentTime > 0) done(); }; // it has really started
+      const broke = () => done("can't load");
+      const done = (problem) => {
+        clearTimeout(timer);
+        player.removeEventListener("timeupdate", moved);
+        player.removeEventListener("error", broke);
+        problem ? reject(new Error(problem)) : resolve();
+      };
+      const timer = setTimeout(() => done("slow"), 35000);
+      player.src = src;
+      player.addEventListener("timeupdate", moved);
+      player.addEventListener("error", broke);
+      player.play().catch((e) => done(e.name));
+    });
+  }
+  async function play(i) {
+    const mine = ++run, t = turns[i];
+    player.pause();
+    current = i;
+    playing = false;
+    $("note").textContent = CALM;
+    draw(true);
+    try {
+      try { await tryPlay(t.url); }
+      catch {
+        if (mine !== run) return;
+        const r = await ask("tools/call", { name: "advisor_sound", arguments: { advisor: t.advisor, words: t.words } });
+        if (mine !== run) return;
+        if (r.isError) throw new Error("no sound");
+        await tryPlay(`data:${r.structuredContent.mimeType};base64,${r.structuredContent.data}`);
+      }
+      if (mine !== run) return;
+      playing = true;
+      draw();
+    } catch {
+      if (mine !== run) return;
+      stop();
+      $("note").textContent = `${t.name}'s voice isn't available right now. The written answer is above.`;
+      size();
+    }
+  }
+  player.onended = () => {
+    const next = current + 1;
+    if (queue && next < turns.length) play(next); else stop();
+  };
+
+  ask("ui/initialize", { appInfo: { name: "Hear the advisors", version: "1.0.0" }, appCapabilities: {}, protocolVersion: "2026-01-26" }, 15000)
+    .then(() => { post({ method: "ui/notifications/initialized", params: {} }); size(); })
+    .catch(() => { $("note").textContent = "The player couldn't start here."; });
+</script>
+</body>
+</html>

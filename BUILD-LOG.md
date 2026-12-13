@@ -69,3 +69,12 @@ Lesson for the tutorial: the server never changed. The whole user experience liv
 **Known rough edges**
 - Keyword matching is literal. "Should I build my own team, join one, or go solo?" finds only one Socrates row, because the sample sheet has 50 rows and few share its words.
 - The rate limit counts per caller address. Claude reaches the server from shared Anthropic addresses, so the limit is set to 300 a minute rather than a small per-person number.
+
+## Monday 14 December 2026: the advisors can be heard
+
+- **First, a trial.** Claude's documentation doesn't say whether a connector can play sound, so a small separate Worker showed a card with a Play button and a test tune. It played in the Claude app on a computer and on a phone.
+- **A new tool, `speak_aloud`.** The council's tools return material and Claude writes the words, so no tool can return the sound of an answer. Instead Claude writes the reply, then passes the same words to `speak_aloud`, which shows a player card. The written answer is unchanged.
+- **Nothing is made until Play is pressed,** with ElevenLabs. Sound is kept for a day, so playing again is free. The words travel inside locked links, so nothing is stored.
+- **Voices are private.** They are only on `/private/<code>/mcp`, because the public address has no sign-in and voices cost money. `/mcp` still has exactly its five text tools. The key and the code are Cloudflare secrets.
+- **iPhones only play sound that can be sent in parts,** so the sound address supports that.
+- `npm run check:voices` tests all of it with a pretend ElevenLabs, at no cost.

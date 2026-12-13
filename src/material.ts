@@ -12,6 +12,8 @@ export interface Advisor {
   description: string;
   summary: string;
   doc: string;
+  /** The ElevenLabs voice this advisor speaks with. Used on the private address only. */
+  voice?: string;
   questions: string | null;
   /** Which sheet columns to match against, and how much each one counts. */
   matchColumns?: Record<string, number>;

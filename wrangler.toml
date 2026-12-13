@@ -28,3 +28,9 @@ namespace_id = "1001"
 
 [observability]
 enabled = true
+
+# The player card (src/card.html) is loaded as text.
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = false

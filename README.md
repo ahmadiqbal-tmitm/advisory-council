@@ -31,6 +31,16 @@ Say "skip to the council" to go past Socrates' opening questions.
 
 No code changes are needed. The wording every advisor shares lives in `prompts/`.
 
+## Give the advisors a voice (optional)
+
+The public address is text only. With an ElevenLabs key, your own copy can also let you hear each advisor, on a private address.
+
+1. Put an ElevenLabs voice ID in each advisor's `"voice"` in `advisors.json`.
+2. Set two secrets on your Worker: `ELEVENLABS_API_KEY` (limit the key to Text to Speech, with a credit limit) and `PRIVATE_CODE` (24 or more random letters and numbers).
+3. Add `https://<your address>/private/<PRIVATE_CODE>/mcp` to Claude. Keep it to yourself: whoever has it can use your credit.
+
+Sound is made only when someone presses Play. Use voices you have the right to use.
+
 ## Run it on your own machine
 
 ```
@@ -44,6 +54,7 @@ npm run check    # in a second terminal: runs the local checks
 - `src/index.ts`: the front door. Applies a rate limit and routes `/mcp`.
 - `src/server.ts`: defines the five tools.
 - `src/material.ts`: loads the advisor docs, prompts and question rows.
+- `src/voice.ts` and `src/card.html`: the voices and the player card, on the private address only.
 - `src/match.ts`: keyword matching that picks the 5 closest question rows.
 - `scripts/bundle-material.mjs`: packs the content into the Worker before each run.
 - `public/index.html`: the install page shown at the root address.
